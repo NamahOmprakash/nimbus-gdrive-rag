@@ -1,0 +1,8 @@
+*
+!requirements.lock
+!api/
+!connectors/
+!embedding/
+!processing/
+!search/
+**/__pycache__/

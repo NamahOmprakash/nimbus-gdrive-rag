@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+httpx
+google-auth
+requests
+pymupdf
+python-docx
+faiss-cpu
+rapidocr-onnxruntime
+numpy
+pytest

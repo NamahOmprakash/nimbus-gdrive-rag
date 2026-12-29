@@ -1,0 +1,9 @@
+.venv/
+*.sqlite*
+__pycache__/
+.pytest_cache/
+.env
+*credentials*.json
+*account*.json
+.DS_Store
+.ruff_cache/
