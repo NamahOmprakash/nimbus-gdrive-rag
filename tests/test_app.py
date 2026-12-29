@@ -8,12 +8,50 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.main import app
+from connectors import drive as drive_mod
 from connectors.drive import DOC, FOLDER, WORD, Drive
 from embedding import models
 from processing.parse import chunks
 from search.index import UNKNOWN
 
 DATA = Path("nimbus_sample_data/drive_upload")
+
+
+def test_oauth_credentials_flow_and_refresh(tmp_path, monkeypatch):
+    secrets = tmp_path / "client_secret.json"
+    secrets.write_text("{}", encoding="utf-8")
+    token = tmp_path / "token.json"
+    monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_SECRETS", str(secrets))
+    monkeypatch.setenv("GOOGLE_OAUTH_TOKEN", str(token))
+
+    fresh = Mock(valid=True, expired=False, refresh_token="r1")
+    fresh.to_json.return_value = '{"token": "fresh"}'
+    flow = Mock(run_local_server=Mock(return_value=fresh))
+    from_file = Mock(return_value=flow)
+    monkeypatch.setattr(drive_mod.InstalledAppFlow, "from_client_secrets_file", from_file)
+
+    assert drive_mod.load_credentials() is fresh
+    assert token.read_text(encoding="utf-8") == '{"token": "fresh"}'
+    from_file.assert_called_once_with(str(secrets), drive_mod.SCOPES)
+
+    expired = Mock(valid=True, expired=True, refresh_token="r1")
+    expired.to_json.return_value = '{"token": "refreshed"}'
+    monkeypatch.setattr(
+        drive_mod.Credentials, "from_authorized_user_file", Mock(return_value=expired)
+    )
+    assert drive_mod.load_credentials() is expired
+    assert expired.refresh.call_count == 1
+    assert token.read_text(encoding="utf-8") == '{"token": "refreshed"}'
+
+
+def test_adc_credentials_fallback(monkeypatch):
+    monkeypatch.delenv("GOOGLE_OAUTH_CLIENT_SECRETS", raising=False)
+    monkeypatch.delenv("GOOGLE_OAUTH_TOKEN", raising=False)
+    sentinel = object()
+    default = Mock(return_value=(sentinel, "proj"))
+    monkeypatch.setattr(drive_mod.google.auth, "default", default)
+    assert drive_mod.load_credentials() is sentinel
+    default.assert_called_once_with(scopes=drive_mod.SCOPES)
 
 
 def test_drive_export_pagination_and_scope():

@@ -5,5 +5,7 @@ __pycache__/
 .env
 *credentials*.json
 *account*.json
+*client_secret*.json
+*token*.json
 .DS_Store
 .ruff_cache/

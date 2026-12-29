@@ -2,6 +2,7 @@ fastapi
 uvicorn
 httpx
 google-auth
+google-auth-oauthlib
 requests
 pymupdf
 python-docx

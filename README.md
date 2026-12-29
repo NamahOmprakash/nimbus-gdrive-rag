@@ -30,19 +30,37 @@ The first sample sync produced 43 chunks from nine documents. It skipped an imag
 
 ## Connect Google Drive
 
-1. Enable the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) in a Google Cloud project. In [Service Accounts](https://console.cloud.google.com/iam-admin/serviceaccounts), create a service account and share only the intended root folder with its email as Viewer. Open that service account and select **Keys → Add key → Create new key → JSON**. Store the downloaded file outside this checkout with owner-only permissions. Never commit it. See [Google’s credential guide](https://developers.google.com/workspace/guides/create-credentials).
-2. For the fixture, create Nimbus_RAG_Test in Drive. Upload the contents of `nimbus_sample_data/drive_upload`, preserving subfolders. Save both DOCX files as native Google Docs and remove their original DOCX copies. Keep the sync_changes folder outside the indexed root.
-3. Stop the sample server and set the folder ID from the Drive folder URL. Use the ID after /folders/ without query parameters.
+### Option A: OAuth 2.0 (recommended — no service account keys needed)
+
+1. Enable the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) in your Google Cloud project.
+2. Open [Google Auth Platform → Clients](https://console.cloud.google.com/auth/clients) (or **APIs & Services → Credentials**). If prompted, configure the OAuth consent screen as **External** and add your Google email under **Test users**.
+3. Click **Create client → Desktop app**, give it a name (e.g. `Nimbus Local`), and download the JSON file (for example to `~/Downloads/client_secret.json`). Keep it private and outside Git.
+4. For the fixture, create `Nimbus_RAG_Test` in Google Drive. Upload the contents of `nimbus_sample_data/drive_upload`, preserving subfolders. Save `Compliance_Policy.docx` and `Leave_Policy.docx` as native Google Docs and remove their original DOCX copies. Keep `sync_changes` outside the indexed root.
+5. Sign in once from Terminal to save a local `token.json` (gitignored), then start the server using the folder ID from your Drive URL (the ID after `/folders/` without query parameters):
 
 ```sh
 unset LOCAL_FOLDER
-export GOOGLE_APPLICATION_CREDENTIALS=/absolute/path/to/service-account.json
+export GOOGLE_OAUTH_CLIENT_SECRETS="$HOME/Downloads/client_secret.json"
+export GOOGLE_OAUTH_TOKEN="$PWD/token.json"
 export DRIVE_FOLDER_ID='replace-with-folder-id'
 export INDEX_DB=drive.sqlite
+
+python -m connectors.drive
 uvicorn api.main:app --port 8000
 ```
 
-Call the same two endpoints. Confirm the returned citations have source `gdrive` and real Drive document IDs. The connector uses Google Application Default Credentials with the drive.readonly scope. A 403 can indicate missing scope, a disabled API or insufficient access. Verify sharing if the inventory is empty. Native Docs are exported as DOCX to preserve table cells. Google Docs names may lack extensions.
+`python -m connectors.drive` opens your browser once to grant read-only Google Drive access (`drive.readonly`), saves the refreshable token to `token.json` with `0600` permissions, and verifies the folder listing.
+
+### Option B: Application Default Credentials (`gcloud` or service account)
+
+If `GOOGLE_OAUTH_CLIENT_SECRETS` and `GOOGLE_OAUTH_TOKEN` are unset, the connector falls back to Google Application Default Credentials (`google.auth.default`) with the `drive.readonly` scope:
+
+- **With `gcloud` (no keys):** run `gcloud auth application-default login --scopes=https://www.googleapis.com/auth/cloud-platform,https://www.googleapis.com/auth/drive.readonly`, unset `GOOGLE_APPLICATION_CREDENTIALS`, and start `uvicorn` with `DRIVE_FOLDER_ID`.
+- **With a service account key (if org policy permits):** share the root folder with the service account email as Viewer, set `GOOGLE_APPLICATION_CREDENTIALS=/absolute/path/to/service-account.json`, and start `uvicorn` with `DRIVE_FOLDER_ID`.
+
+### Verify Drive sync
+
+Call `POST /sync-drive` and `POST /ask`. Confirm the returned citations have source `gdrive` and real Drive document IDs. A 403 can indicate missing scope, a disabled API or insufficient access. Verify sharing or Drive ownership if the inventory is empty. Native Docs are exported as DOCX to preserve table cells. Google Docs names may lack extensions.
 
 Follow `nimbus_sample_data/sync_changes/INSTRUCTIONS.txt` in Drive and sync again. Expect 10 days instead of 14, SOP-SEC-014.txt as the security source and no intern leave answer. A changed Drive export may trigger re-embedding even for a rename if the exported bytes differ.
 
